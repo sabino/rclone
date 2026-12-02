@@ -277,7 +277,7 @@ func TestUploadErrorReleasesSource(t *testing.T) {
 	in, err := asyncreader.New(ctx, io.NopCloser(readers.NewPatternReader(64<<20)), 4)
 	require.NoError(t, err)
 
-	_, err = f.upload(ctx, in, server.URL+"/upload", "/file.bin")
+	_, err = f.upload(ctx, in, server.URL+"/upload", "/file.bin", time.Time{})
 	require.Error(t, err)
 
 	closed := make(chan struct{})
@@ -393,4 +393,17 @@ func TestRefuseHTTPSDowngradeRedirect(t *testing.T) {
 		require.NotNil(t, out.Option)
 		assert.Contains(t, out.Option.Help, rest.ErrHTTPSDowngrade.Error())
 	})
+}
+
+func TestUploadModificationTime(t *testing.T) {
+	ctx := context.Background()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "2012-06-15T12:34:56Z", r.FormValue("last_modify"))
+		_, _ = io.WriteString(w, "[{}]")
+	}))
+	defer server.Close()
+	f := &Fs{srv: rest.NewClient(server.Client()), pacer: fs.NewPacer(ctx, pacer.NewDefault())}
+	timestamp := time.Date(2012, 6, 15, 9, 34, 56, 0, time.FixedZone("BRT", -3*3600))
+	_, err := f.upload(ctx, strings.NewReader("probe"), server.URL, "/probe.txt", timestamp)
+	require.NoError(t, err)
 }
